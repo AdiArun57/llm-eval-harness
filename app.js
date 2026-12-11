@@ -136,6 +136,7 @@ function comparePage() {
     button.onclick = () => {
       state.selected = rows[Number(button.dataset.row)].case.id;
       render();
+      enterSurface(main.querySelector('[aria-label="Case inspector"]'));
       main.querySelector(`[data-row="${button.dataset.row}"]`).focus();
     };
   });
@@ -233,6 +234,15 @@ function stressPage() {
   });
 }
 
+let lastAnimatedPage = null;
+
+function enterSurface(element) {
+  if (!element || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  element.getAnimations().forEach(animation => animation.cancel());
+  element.animate([{opacity: 0, transform: "translateY(8px)"}, {opacity: 1, transform: "translateY(0)"}],
+    {duration: 360, easing: "cubic-bezier(0.22,1,0.36,1)"});
+}
+
 function render() {
   disposeSpiral();
   stopGradePoll();
@@ -244,6 +254,8 @@ function render() {
   const page = ({overview:overviewPage,compare:comparePage,suite:suitePage,stress:stressPage,grade:gradePage})[state.page];
   if (page) page();
   else main.innerHTML = '<h1>Page unavailable</h1><p class="muted">This workspace view could not be found.</p><a class="button-link" href="#compare">Return to comparison</a>';
+  if (lastAnimatedPage !== state.page && state.page !== "overview") enterSurface(main);
+  lastAnimatedPage = state.page;
 }
 
 async function refresh(id) {

@@ -4,10 +4,11 @@ let disposeSpiral = () => {};
 
 function overviewPage() {
   main.innerHTML = `<section class="overview-hero" aria-labelledby="overview-title">
+    <div class="spiral-stage" aria-hidden="true"><canvas id="hero-spiral"></canvas></div>
     <div class="overview-copy">
       <p class="eyebrow">A workspace for model evaluation</p>
       <h1 id="overview-title">Measure<br>what changes.</h1>
-      <div class="hero-detail"><p class="overview-intro">Compare responses. Trace regressions.<br>Put model performance to the test.</p><div class="spiral-stage" aria-hidden="true"><canvas id="hero-spiral"></canvas></div></div>
+      <p class="overview-intro">Compare responses. Trace regressions.<br>Put model performance to the test.</p>
       <div class="overview-actions"><button class="primary" id="overview-demo">Run a comparison</button><a class="button-link" href="#grade">Grade a model</a></div>
       <p class="overview-note">Start with the offline demo, or connect your own model server.</p>
     </div>
@@ -38,6 +39,7 @@ function overviewPage() {
     main.querySelector("#preview-response").innerHTML = `<div class="preview-verdict">${badge(isA ? "pass" : "fail")}<span>${isA ? "Missing venue preserved" : "Unspecified venue invented"}</span></div>
       <pre>${json({title:"Robotics Open House",date:"2027-02-10",venue:isA ? null : "Main Hall"})}</pre>
       <p class="preview-explanation">Illustrative fixture · Venue check only</p>`;
+    enterSurface(main.querySelector("#preview-response"));
   };
   showPreview("a");
   main.querySelector("#preview-a").onclick = () => showPreview("a");
