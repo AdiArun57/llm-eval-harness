@@ -1,5 +1,9 @@
 # Eval Harness
 
+[Open the live website](https://llm-eval-harness-k8e8.onrender.com/)
+
+The hosted Free instance runs fixture comparisons, offline stress tests, and demo grading. It may take about a minute to wake after inactivity. Run locally to evaluate a model on your own computer.
+
 Compare LLM prompts and models on the same cases, inspect regressions, and test whether adaptive case selection finds more failures than random selection.
 
 The application includes a browser UI, a Python evaluation engine, and local SQLite storage. Compare prompts on event extraction, or open **Grade model** for an 80-test capability report scored out of 100. Demo mode uses deterministic fixtures, so you can try both workflows without a model, API key, or package installation.
