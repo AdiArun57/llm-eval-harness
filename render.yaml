@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: llm-eval-harness
+    runtime: python
+    plan: free
+    buildCommand: python --version
+    startCommand: python harness.py --host 0.0.0.0
+    healthCheckPath: /health
+    envVars:
+      - key: EVAL_ALLOW_LIVE
+        value: "0"

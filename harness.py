@@ -7,6 +7,7 @@ import os
 import random
 import re
 import sqlite3
+import threading
 import time
 import urllib.request
 from urllib.parse import urlsplit
@@ -15,6 +16,7 @@ from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from uuid import uuid4
+from benchmark import VERSION, build_cases, report, score_case
 
 ROOT = Path(__file__).resolve().parent
 DB = Path(os.getenv("EVAL_DB", str(ROOT / "eval.sqlite3")))
@@ -24,6 +26,15 @@ DEFAULTS = [
     "Return only JSON with title, date and venue. Use YYYY-MM-DD. Use the final rescheduled event date. Never use a registration date. Set missing fields to null.",
 ]
 OPENAI_BASE = "https://api.openai.com/v1"
+GRADE_LOCK = threading.Lock()
+
+def live_enabled():
+    return os.getenv("EVAL_ALLOW_LIVE", "1").lower() not in ("0", "false", "no")
+
+
+def require_live():
+    if not live_enabled():
+        raise ValueError("Live requests are disabled on this instance. Run a local copy to evaluate your own model.")
 
 
 def server_url(value):
@@ -132,6 +143,7 @@ def score(raw, expected):
 
 
 def chat(model, prompt, notice, base_url=OPENAI_BASE):
+    require_live()
     key = connection_key(base_url)
     body = {"model": model, "messages": [{"role": "system", "content": prompt},
                                          {"role": "user", "content": notice}]}
@@ -193,6 +205,7 @@ def configure(data):
     if config["mode"] not in ("demo", "live"):
         raise ValueError("Invalid run mode.")
     if config["mode"] == "live":
+        require_live()
         config["base_url"] = server_url(config["base_url"])
         connection_key(config["base_url"])
         if not all(config[key] for key in ("a", "b", "model_a", "model_b")):
@@ -240,11 +253,14 @@ def stress(data):
     if not original:
         raise ValueError("Select an existing comparison.")
     config = original["config"]
+    if config["mode"] == "live":
+        require_live()
     # Transform only controlled notices whose answer can be updated deterministically.
     pool = list(mutations(seeds()))
     budget = min(20, max(1, int(data.get("budget", 12))))
     agent_model = str(data.get("agent_model", "")).strip()
     if agent_model:
+        require_live()
         connection_key(config.get("base_url", OPENAI_BASE))
     rng = random.Random(17)
     traces = {}
@@ -318,14 +334,129 @@ def summary():
              "count": len(item["rows"])} for item in records]
 
 
+def grade_history():
+    with connect() as db:
+        records = [json.loads(row[0]) for row in db.execute(
+            "SELECT data FROM records WHERE kind='grade' ORDER BY rowid DESC")]
+    return [{"id": item["id"], "config": item["config"], "state": item["state"],
+             "score": item["report"]["score"], "created": item["created"]} for item in records]
+
+
+def recover_grades():
+    for saved in grade_history():
+        if saved["state"] in ("queued", "running"):
+            record = read("grade", saved["id"])
+            record["state"] = "interrupted"
+            record["error"] = "The server restarted before this run finished. Start a new grading run to retry."
+            save("grade", record["id"], record)
+
+
+def list_models(data):
+    require_live()
+    base_url = server_url(data.get("base_url", ""))
+    key = connection_key(base_url)
+    headers = {"Authorization": f"Bearer {key}"} if key else {}
+    request = urllib.request.Request(base_url + "/models", headers=headers)
+    with urllib.request.urlopen(request, timeout=15) as response:
+        result = json.load(response)
+    return sorted({item["id"] for item in result["data"] if isinstance(item.get("id"), str)})
+
+
+def grade_fixture(case):
+    if (int(case["id"].split("-")[1]) - 1) % 7 == 0:
+        return "fixture failure"
+    expected = case["expected"]
+    if case["rule"] == "json":
+        return json.dumps(expected)
+    if case["rule"] == "three_words":
+        return "Models follow instructions"
+    if case["rule"] == "four_digits":
+        return "2048"
+    if case["rule"] == "no_e":
+        return "cyan"
+    if isinstance(expected, list):
+        return expected[0]
+    return str(expected)
+
+
+def execute_grade(record):
+    record["state"] = "running"
+    config = record["config"]
+    try:
+        for case in record["cases"]:
+            started = time.perf_counter()
+            raw = usage = resolved = None
+            try:
+                if config["mode"] == "demo":
+                    raw = grade_fixture(case)
+                else:
+                    raw, usage, resolved = chat(config["model"], config["prompt"], case["input"], config["base_url"])
+                result = score_case(raw, case)
+            except Exception as exc:
+                result = {"status": "error", "actual": None, "issues": [f"{type(exc).__name__}: {exc}"]}
+            record["rows"].append({**result, "case": case, "raw": raw, "usage": usage, "model": resolved,
+                                   "ms": round((time.perf_counter() - started) * 1000, 1)})
+            record["report"] = report(record["rows"], len(record["cases"]))
+            save("grade", record["id"], record)
+        record["state"] = "complete" if not record["report"]["errors"] else "incomplete"
+    except Exception as exc:
+        record["state"] = "interrupted"
+        record["error"] = f"Grading stopped: {type(exc).__name__}. Saved results are available."
+    try:
+        save("grade", record["id"], record)
+    finally:
+        GRADE_LOCK.release()
+
+
+def start_grade(data):
+    mode = str(data.get("mode", "live"))
+    if mode not in ("demo", "live"):
+        raise ValueError("Select demo or live grading.")
+    config = {"mode": mode, "base_url": server_url(data.get("base_url", "http://localhost:11434/v1")),
+              "model": str(data.get("model", "")).strip(),
+              "prompt": "You are an assistant. Follow the user's instructions.", "rubric": VERSION}
+    if mode == "live":
+        require_live()
+        connection_key(config["base_url"])
+        if not config["model"]:
+            raise ValueError("Enter or select a model ID.")
+    cases = build_cases(seeds())
+    config["dataset"] = hashlib.sha256(json.dumps(cases, sort_keys=True).encode()).hexdigest()[:12]
+    record = {"id": uuid4().hex[:10], "created": time.time(), "config": config,
+              "state": "queued", "rows": [], "cases": cases, "report": report([], len(cases))}
+    if not GRADE_LOCK.acquire(blocking=False):
+        raise ValueError("A grading run is already active on this server. Wait for it to finish.")
+    try:
+        save("grade", record["id"], record)
+        threading.Thread(target=execute_grade, args=(record,), daemon=True).start()
+    except Exception:
+        GRADE_LOCK.release()
+        raise
+    return {"id": record["id"]}
+
+
 class Handler(BaseHTTPRequestHandler):
     def local_request(self):
-        if self.headers.get("Host") not in {
-            f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"
-        }:
-            self.reply({"error": "Use the local server URL."}, 403)
+        allowed = {"127.0.0.1", "localhost", "::1"}
+        allowed.update(host.strip().lower() for host in
+                       os.getenv("EVAL_ALLOWED_HOSTS", "").split(",") if host.strip())
+        render_host = os.getenv("RENDER_EXTERNAL_HOSTNAME")
+        if render_host:
+            allowed.add(render_host.lower())
+        try:
+            hostname = urlsplit("//" + self.headers.get("Host", "")).hostname
+        except ValueError:
+            hostname = None
+        if hostname not in allowed:
+            self.reply({"error": "This hostname is not configured. Set EVAL_ALLOWED_HOSTS for your deployment."}, 403)
             return False
         return True
+
+    def html(self, filename, status=200):
+        self.send_response(status)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.end_headers()
+        self.wfile.write((ROOT / filename).read_bytes())
 
     def reply(self, value, status=200):
         self.send_response(status)
@@ -338,7 +469,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         path = self.path.split("?", 1)[0]
         files = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
-                 "/app.js": ("app.js", "text/javascript")}
+                 "/app.js": ("app.js", "text/javascript"), "/favicon.png": ("favicon.png", "image/png"),
+                 "/guide": ("guide.html", "text/html"), "/grade.js": ("grade.js", "text/javascript")}
         if path in files:
             filename, mime = files[path]
             self.send_response(200)
@@ -346,14 +478,27 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write((ROOT / filename).read_bytes())
         elif path == "/api/init":
-            self.reply({"runs": summary(), "defaults": DEFAULTS, "live": True})
+            self.reply({"runs": summary(), "defaults": DEFAULTS, "live": live_enabled(), "grades": grade_history()})
+        elif path == "/api/grades":
+            self.reply(grade_history())
+        elif path.startswith("/api/grade/"):
+            record = read("grade", path.rsplit("/", 1)[1])
+            self.reply(record if record else {"error": "Grading run not found."}, 200 if record else 404)
+        elif path == "/health":
+            self.reply({"status": "ok"})
         elif path == "/api/suite":
             self.reply(suite())
         elif path.startswith(("/api/run/", "/api/stress/")):
             _, _, kind, key = path.split("/", 3)
-            self.reply(read(kind, key))
+            result = read(kind, key)
+            if result is None and kind == "run":
+                self.reply({"error": "Run not found. Select another run or create a comparison."}, 404)
+            else:
+                self.reply(result)
+        elif path.startswith("/api/"):
+            self.reply({"error": "API route not found."}, 404)
         else:
-            self.reply({"error": "Page not found."}, 404)
+            self.html("404.html", 404)
 
     def do_POST(self):
         if not self.local_request():
@@ -368,6 +513,10 @@ class Handler(BaseHTTPRequestHandler):
             content = json.loads(self.rfile.read(size))
             if self.path == "/api/run":
                 result = run(content)
+            elif self.path == "/api/models":
+                result = list_models(content)
+            elif self.path == "/api/grade":
+                result = start_grade(content)
             elif self.path == "/api/suite":
                 result = save("suite", "main", validate_cases(content))
             elif self.path == "/api/stress":
@@ -383,13 +532,16 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply({"error": "Route not found."}, 404)
                 return
             self.reply(result)
-        except (ValueError, TypeError, KeyError, StopIteration) as exc:
+        except (ValueError, TypeError, KeyError, AttributeError, StopIteration) as exc:
             self.reply({"error": str(exc) or "Invalid request."}, 400)
+        except (OSError, TimeoutError) as exc:
+            self.reply({"error": f"Could not reach the model server ({type(exc).__name__}). Check its URL, model availability and authentication."}, 502)
 
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser()
-    cli.add_argument("--port", type=int, default=8765)
+    cli.add_argument("--port", type=int, default=int(os.getenv("PORT", "8765")))
+    cli.add_argument("--host", default="127.0.0.1", help="Bind to 0.0.0.0 for a hosted web service.")
     cli.add_argument("--demo", action="store_true", help="Run a fixture comparison without starting the UI.")
     args = cli.parse_args()
     if args.demo:
@@ -398,5 +550,6 @@ if __name__ == "__main__":
             label: sum(row["label"] == label for row in result["rows"])
             for label in ("regression", "fix", "both pass", "both fail", "error")}}, indent=2))
     else:
-        print(f"Eval Harness is running at http://127.0.0.1:{args.port}", flush=True)
-        ThreadingHTTPServer(("127.0.0.1", args.port), Handler).serve_forever()
+        recover_grades()
+        print(f"Eval Harness is running at http://{args.host}:{args.port}", flush=True)
+        ThreadingHTTPServer((args.host, args.port), Handler).serve_forever()

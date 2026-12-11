@@ -5,6 +5,15 @@ const status = document.querySelector("#status");
 const dialog = document.querySelector("#dialog");
 const form = document.querySelector("#runform");
 const state = {page: "compare", run: null, runs: [], selected: "", outcome: "", tag: "", cases: null, stress: null};
+let busy = false;
+const pages = {compare: "Compare runs", suite: "Test suite", stress: "Stress test", grade: "Grade model"};
+
+function notify(message, kind = "success") {
+  status.textContent = message;
+  const feedback = document.querySelector("#feedback");
+  feedback.hidden = !message;
+  feedback.dataset.kind = kind;
+}
 
 const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, char =>
   ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"}[char]));
@@ -17,21 +26,33 @@ async function api(path, data) {
   const response = await fetch(path, data === undefined ? {} : {
     method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(data)
   });
-  const payload = await response.json();
-  if (!response.ok) throw new Error(payload.error);
+  let payload;
+  try {
+    payload = await response.json();
+  } catch {
+    throw new Error("The server returned an unreadable response. Check that the harness is running and retry.");
+  }
+  if (!response.ok) throw new Error(payload.error || "The request failed. Please retry.");
   return payload;
 }
 
-async function action(button, message, work) {
+async function action(button, message, work, success = "") {
+  if (busy) return;
+  busy = true;
   if (button) button.disabled = true;
-  status.textContent = message;
+  document.querySelector("#new").disabled = true;
+  main.setAttribute("aria-busy", "true");
+  notify(message, "progress");
   try {
     await work();
-    status.textContent = "";
+    notify(success);
   } catch (error) {
-    status.textContent = error.message;
+    notify(error.message, "error");
   } finally {
-    if (button) button.disabled = false;
+    busy = false;
+    main.removeAttribute("aria-busy");
+    if (button) button.disabled = button.dataset.locked === "true";
+    document.querySelector("#new").disabled = !state.defaults;
   }
 }
 
@@ -62,7 +83,7 @@ function comparePage() {
     document.querySelector("#first").onclick = event => action(event.currentTarget, "Running demo fixtures…", async () => {
       const run = await api("/api/run", {mode:"demo"});
       await refresh(run.id);
-    });
+    }, "Demo comparison completed. Select a case to inspect its evidence.");
     return;
   }
   const run = state.run;
@@ -94,8 +115,8 @@ function comparePage() {
     ${metric("Regressions",count("regression"),"regression")}${metric("Fixes",count("fix"),"fix")}
     ${metric("Pairs with errors",count("error"),"error")}${metric("Median ms · A / B",`${median("a")} / ${median("b")}`)}</div>
     <div class="split"><section class="panel"><h2>Cases</h2><div class="toolbar">
-    <select id="outcome" aria-label="Filter by outcome"><option value="">All outcomes</option>${order.map(x => `<option>${x}</option>`).join("")}</select>
-    <select id="tag" aria-label="Filter by tag"><option value="">All tags</option>${tags.map(x => `<option>${escapeHtml(x)}</option>`).join("")}</select></div>
+    <label>Outcome<select id="outcome"><option value="">All outcomes</option>${order.map(x => `<option>${x}</option>`).join("")}</select></label>
+    <label>Tag<select id="tag"><option value="">All tags</option>${tags.map(x => `<option>${escapeHtml(x)}</option>`).join("")}</select></label></div>
     <div class="scroll"><table><thead><tr><th>Case</th><th>Tag</th><th>Outcome</th></tr></thead>
     <tbody>${rows.map((row,i) => `<tr class="${row === active ? "selected" : ""}"><td><button data-row="${i}" aria-pressed="${row === active}">${escapeHtml(row.case.id)}</button></td>
     <td>${escapeHtml(row.case.tag)}</td><td>${badge(row.label)}</td></tr>`).join("")}</tbody></table>
@@ -123,7 +144,7 @@ function comparePage() {
     const result = await api("/api/rerun",{run:run.id,case:active.case.id});
     const target = main.querySelector("#rerun-output");
     if (target) target.innerHTML = `<hr><h2>Latest rerun · ${badge(result.label)}</h2><div class="pair">${scoreCard(result.a,"Variant A")}${scoreCard(result.b,"Variant B")}</div>`;
-  });
+  }, "Case rerun completed. The latest result appears below the original.");
 }
 
 function suitePage() {
@@ -139,15 +160,19 @@ function suitePage() {
       try { return JSON.parse(line); } catch { throw new Error(`Invalid JSON on nonblank line ${index + 1}.`); }
     });
     state.cases = await api("/api/suite",cases); render();
-  });
+  }, "Test suite saved.");
   main.querySelector("#upload").onchange = event => action(null,"Reading file…",async () => {
     const file = event.target.files[0];
-    if (file) editor.value = await file.text();
-  });
+    if (file) {
+      if (file.size > 2_000_000) throw new Error("Import failed. Choose a JSONL file smaller than 2 MB.");
+      editor.value = await file.text();
+    }
+  }, "File loaded into the editor. Choose Save suite to apply it.");
   main.querySelector("#download").onclick = () => {
     const url = URL.createObjectURL(new Blob([editor.value],{type:"application/x-ndjson"}));
     const link = document.createElement("a"); link.href = url; link.download = "event-suite.jsonl"; link.click();
     setTimeout(() => URL.revokeObjectURL(url),1000);
+    notify("JSONL download started.");
   };
 }
 
@@ -185,12 +210,14 @@ function stressPage() {
     strategy.onchange = update;
     update();
   }
-  if (button) button.onclick = () => action(button,"Running adaptive and random stress tests…",async () => {
+  if (button) button.onclick = () => {
     const input = main.querySelector("#budget");
     if (!input.reportValidity() || !model.reportValidity()) return;
-    state.stress = await api("/api/stress",{run:state.run.id,budget:Number(input.value),
-      agent_model: strategy.value === "agent" ? model.value.trim() : ""}); render();
-  });
+    action(button,"Running adaptive and random stress tests…",async () => {
+      state.stress = await api("/api/stress",{run:state.run.id,budget:Number(input.value),
+        agent_model: strategy.value === "agent" ? model.value.trim() : ""}); render();
+    }, "Stress experiment completed. Expand a trace to inspect the results.");
+  };
   main.querySelectorAll("[data-save]").forEach(button => {
     button.onclick = () => action(button,"Saving case…",async () => {
       const [strategy,index] = button.dataset.save.split(":");
@@ -202,16 +229,20 @@ function stressPage() {
       }
       state.cases = await api("/api/suite",[...cases,test]);
       button.textContent = "Saved to suite";
-    });
+    }, "The case is available in your test suite.");
   });
 }
 
 function render() {
-  document.querySelectorAll("nav button").forEach(button => {
+  stopGradePoll();
+  document.title = (pages[state.page] || "Page unavailable") + " · Eval Harness";
+  document.querySelectorAll("#workspace-nav [data-page]").forEach(button => {
     if (button.dataset.page === state.page) button.setAttribute("aria-current","page");
     else button.removeAttribute("aria-current");
   });
-  ({compare:comparePage,suite:suitePage,stress:stressPage})[state.page]();
+  const page = ({compare:comparePage,suite:suitePage,stress:stressPage,grade:gradePage})[state.page];
+  if (page) page();
+  else main.innerHTML = '<h1>Page unavailable</h1><p class="muted">This workspace view could not be found.</p><a class="button-link" href="#compare">Return to comparison</a>';
 }
 
 async function refresh(id) {
@@ -219,16 +250,50 @@ async function refresh(id) {
   state.runs = init.runs;
   state.defaults = init.defaults;
   state.live = init.live;
+  state.grades = init.grades;
   if (id || state.runs.length) await loadRun(id || state.runs[0].id);
-  state.page = "compare"; render();
+  state.page = location.hash === "#main" ? "compare" : location.hash.slice(1) || "compare";
+  if (state.page === "suite") state.cases = await api("/api/suite");
+  render();
 }
 
-document.querySelectorAll("nav button").forEach(button => {
-  button.onclick = () => action(null,"Loading workspace…",async () => {
-    if (button.dataset.page === "suite") state.cases = await api("/api/suite");
-    state.page = button.dataset.page; render();
+function closeMenu() {
+  document.querySelector(".bar").classList.remove("menu-open");
+  document.querySelector("#menu-toggle").setAttribute("aria-expanded", "false");
+  document.querySelector("#menu-toggle").textContent = "Menu";
+}
+
+document.querySelector("#menu-toggle").onclick = () => {
+  const open = document.querySelector(".bar").classList.toggle("menu-open");
+  document.querySelector("#menu-toggle").setAttribute("aria-expanded", String(open));
+  document.querySelector("#menu-toggle").textContent = open ? "Close menu" : "Menu";
+};
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && document.querySelector(".bar").classList.contains("menu-open")) {
+    closeMenu();
+    document.querySelector("#menu-toggle").focus();
+  }
+});
+document.querySelectorAll('a[href^="#"]').forEach(link => {
+  link.addEventListener("click", event => {
+    if (busy && link.getAttribute("href") !== "#main") {
+      event.preventDefault();
+      return;
+    }
+    closeMenu();
   });
 });
+window.addEventListener("hashchange", () => {
+  action(null, "Loading workspace…", async () => {
+    if (location.hash === "#main") return;
+    state.page = location.hash.slice(1) || "compare";
+    if (state.page === "suite") state.cases = await api("/api/suite");
+    render();
+    main.focus();
+  });
+});
+document.querySelector("#dismiss-status").onclick = () => notify("");
+document.querySelector("#year").textContent = new Date().getFullYear();
 function modeFields() {
   const live = form.elements.mode.value === "live";
   for (const key of ["a","b","model_a","model_b","base_url"]) {
@@ -238,13 +303,14 @@ function modeFields() {
   document.querySelector("#connection-label").hidden = !live;
   document.querySelector("#mode-help").textContent = live ?
     "Both variants use this OpenAI-compatible server. Ollama: http://localhost:11434/v1 · LM Studio: http://localhost:1234/v1. Enter the exact model IDs from your server. Live cases run sequentially." :
-    "Demo fixtures simulate known failures and run locally.";
+    (state.live ? "Demo fixtures simulate known failures and run locally." :
+      "This hosted demo uses deterministic fixtures. Run a local copy to connect your own model.");
 }
 document.querySelector("#new").onclick = () => {
-  form.reset();
   if (!state.defaults) return;
-  form.elements.a.value = state.defaults[0];
-  form.elements.b.value = state.defaults[1];
+  if (!form.elements.a.value) form.elements.a.value = state.defaults[0];
+  if (!form.elements.b.value) form.elements.b.value = state.defaults[1];
+  if (!state.live) form.elements.mode.value = "demo";
   form.elements.mode.options[1].disabled = !state.live;
   modeFields(); dialog.showModal();
 };
@@ -258,8 +324,9 @@ form.onsubmit = event => {
   dialog.close();
   action(submit,"Running comparison…",async () => {
     const run = await api("/api/run",body);
+    history.replaceState(null, "", "#compare");
     await refresh(run.id);
-  });
+  }, "Comparison completed. Select a case to inspect its evidence.");
 };
 
 action(null,"Loading workspace…",() => refresh());

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Run Eval Harness locally, connect your own model, and deploy a free demonstration.">
+<title>Setup guide · Eval Harness</title>
+<link rel="icon" type="image/png" href="/favicon.png"><link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to setup guide</a>
+<header class="bar"><a class="brand" href="/#compare"><img class="mark" src="/favicon.png" alt="" width="28" height="28">Eval Harness</a><a href="/#compare">Open workspace</a></header>
+<main id="main" class="guide" tabindex="-1">
+<h1>Run your own evaluations</h1>
+<p>Compare prompts and inspect the evidence behind every result. The demo works without a model or API key.</p>
+<section>
+<h2>Run locally</h2><p>Install Python 3.10 or newer and Git. Run these commands in a terminal.</p>
+<pre>git clone https://github.com/AdiArun57/llm-eval-harness.git
+cd llm-eval-harness
+python harness.py</pre>
+<p>On Windows, you can use <code>py -3 harness.py</code>. On macOS and Linux, use <code>python3 harness.py</code>.</p>
+<p>Open <a href="http://127.0.0.1:8765">the local workspace</a> and choose <strong>Run demo</strong>.</p>
+</section>
+<section>
+<h2>Connect a local model</h2>
+<p>Start your model server. Choose <strong>New run</strong>, then <strong>Live model server</strong>. Enter its API base URL and exact model ID for both variants.</p>
+<p>Ollama commonly uses <code>http://localhost:11434/v1</code>. LM Studio commonly uses <code>http://localhost:1234/v1</code>.</p>
+<p>Try a quick comparison first. Use the same model with different prompts to measure a prompt change.</p>
+</section>
+<section>
+<h2>Grade a model out of 100</h2>
+<p>Open <a href="/#grade">Grade model</a> for an 80-test scorecard. The four equally weighted categories cover instruction following, extraction, reasoning, and factual answers.</p>
+<p>Select Demo fixtures to explore a synthetic 85.0/100 report. For live grading, enter your server URL, choose Find models, select a model, and start the evaluation. Progress and test evidence are saved as responses arrive.</p>
+<p>Scores describe this project's rubric. Response time and token usage appear alongside quality scores. Execution errors leave affected scores pending.</p>
+</section>
+<section>
+<h2>Deploy a free demo</h2>
+<p>Fork the repository and create a Python web service on Render's Free plan. Use <code>python --version</code> as the build command and <code>python harness.py --host 0.0.0.0</code> as the start command. Set <code>EVAL_ALLOW_LIVE=0</code> and the health check to <code>/health</code>.</p>
+<p>The public demo shares its cases and run history between visitors. Render's temporary filesystem can reset saved data after an idle shutdown, restart, or deployment.</p>
+<p>For live evaluation against a model on your own computer, run the harness locally. A hosted backend resolves <code>localhost</code> on its hosting machine.</p>
+<p><a href="https://github.com/AdiArun57/llm-eval-harness#readme">Read the full README</a> for deployment steps, configuration, and troubleshooting.</p>
+</section>
+</main>
+<footer class="footer"><nav aria-label="Project"><a href="/#compare">Workspace</a><a href="https://github.com/AdiArun57/llm-eval-harness/issues">Report an issue</a></nav></footer>
+</body>
+</html>

@@ -1,25 +1,62 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Eval Harness</title><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Compare LLM prompts and models, inspect regressions, and discover reproducible failures with adaptive stress tests.">
+<meta name="theme-color" content="#0c1118">
+<meta property="og:title" content="Eval Harness">
+<meta property="og:description" content="Compare model responses and inspect the evidence behind every failure.">
+<meta property="og:type" content="website">
+<title>Compare runs · Eval Harness</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="stylesheet" href="/style.css">
+<script src="/grade.js" defer></script>
+<script src="/app.js" defer></script>
 </head>
 <body>
-<header class="bar"><div class="brand"><span class="mark" aria-hidden="true">⌁</span> Eval Harness</div>
-<nav aria-label="Workspace"><button data-page="compare">Compare</button><button data-page="suite">Test suite</button><button data-page="stress">Stress test</button></nav>
-<button class="primary" id="new">New run</button></header>
-<main id="main"></main><p id="status" role="status" aria-live="polite"></p>
+<a class="skip-link" href="#main">Skip to workspace</a>
+<header class="bar">
+  <a class="brand" href="#compare" aria-label="Eval Harness home"><img class="mark" src="/favicon.png" alt="" width="28" height="28">Eval Harness</a>
+  <button id="menu-toggle" class="menu-toggle" aria-expanded="false" aria-controls="workspace-nav">Menu</button>
+  <nav id="workspace-nav" aria-label="Workspace">
+    <a href="#compare" data-page="compare">Compare</a>
+    <a href="#suite" data-page="suite">Test suite</a>
+    <a href="#stress" data-page="stress">Stress test</a>
+    <a href="#grade" data-page="grade">Grade model</a>
+  </nav>
+  <button class="primary" id="new" disabled>New run</button>
+</header>
+<div id="feedback" class="feedback" hidden>
+  <p id="status" role="status" aria-live="polite"></p>
+  <button id="dismiss-status" type="button" aria-label="Dismiss status message">Dismiss</button>
+</div>
+<main id="main" tabindex="-1">
+  <h1>Compare runs</h1><p class="muted">Loading your evaluation workspace…</p>
+</main>
+<footer class="footer">
+  <small>© <span id="year"></span> Eval Harness contributors</small>
+  <nav aria-label="Project">
+    <a href="/guide">Setup guide</a>
+    <a href="https://github.com/AdiArun57/llm-eval-harness">Source code</a>
+    <a href="https://github.com/AdiArun57/llm-eval-harness/issues">Report an issue</a>
+    <a href="https://github.com/AdiArun57">Maintainer</a>
+  </nav>
+</footer>
 <dialog id="dialog" aria-labelledby="new-title">
 <form id="runform">
-<div class="heading"><h2 id="new-title">New comparison</h2><button type="button" id="close">Close</button></div>
-<label>Execution mode<select name="mode"><option value="demo">Demo fixtures</option><option value="live">Live model server</option></select></label>
-<label id="connection-label">API base URL<input name="base_url" type="url" value="http://localhost:11434/v1" placeholder="http://localhost:11434/v1"></label>
-<p id="mode-help" class="muted"></p>
-<div class="pair">
-<fieldset><legend>Variant A</legend><label>Model ID<input name="model_a" placeholder="Exact model ID from your server"></label><label>System prompt<textarea name="a" rows="5"></textarea></label></fieldset>
-<fieldset><legend>Variant B</legend><label>Model ID<input name="model_b" placeholder="Exact model ID from your server"></label><label>System prompt<textarea name="b" rows="5"></textarea></label></fieldset>
-</div>
-<label class="check"><input name="quick" type="checkbox"> Quick run · up to 5 cases</label>
-<button class="primary">Run comparison</button>
-</form></dialog>
-</body></html>
+  <div class="heading"><h2 id="new-title">New comparison</h2><button type="button" id="close">Close</button></div>
+  <label>Execution mode<select name="mode"><option value="demo">Demo fixtures</option><option value="live">Live model server</option></select></label>
+  <label id="connection-label" hidden>API base URL<input name="base_url" type="url" value="http://localhost:11434/v1"></label>
+  <p id="mode-help" class="muted"></p>
+  <div class="pair">
+    <fieldset><legend>Variant A</legend><label>Model ID<input name="model_a"></label><label>System prompt<textarea name="a" rows="5"></textarea></label></fieldset>
+    <fieldset><legend>Variant B</legend><label>Model ID<input name="model_b"></label><label>System prompt<textarea name="b" rows="5"></textarea></label></fieldset>
+  </div>
+  <label class="check"><input name="quick" type="checkbox"> Quick run · up to 5 cases</label>
+  <button class="primary">Run comparison</button>
+</form>
+</dialog>
+<noscript><p class="panel">Enable JavaScript to run evaluations and inspect results.</p></noscript>
+</body>
+</html>
