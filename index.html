@@ -4,22 +4,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Compare LLM prompts and models, inspect regressions, and discover reproducible failures with adaptive stress tests.">
-<meta name="theme-color" content="#0c1118">
+<meta name="theme-color" content="#f1f2f0">
 <meta property="og:title" content="Eval Harness">
 <meta property="og:description" content="Compare model responses and inspect the evidence behind every failure.">
 <meta property="og:type" content="website">
-<title>Compare runs · Eval Harness</title>
+<title>Overview · Eval Harness</title>
 <link rel="icon" type="image/png" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
+<script src="/overview.js" defer></script>
 <script src="/grade.js" defer></script>
 <script src="/app.js" defer></script>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to workspace</a>
 <header class="bar">
-  <a class="brand" href="#compare" aria-label="Eval Harness home"><img class="mark" src="/favicon.png" alt="" width="28" height="28">Eval Harness</a>
+  <a class="brand" href="#overview" aria-label="Eval Harness home"><img class="mark" src="/favicon.png" alt="" width="28" height="28">Eval Harness</a>
   <button id="menu-toggle" class="menu-toggle" aria-expanded="false" aria-controls="workspace-nav">Menu</button>
   <nav id="workspace-nav" aria-label="Workspace">
+    <a href="#overview" data-page="overview">Overview</a>
     <a href="#compare" data-page="compare">Compare</a>
     <a href="#suite" data-page="suite">Test suite</a>
     <a href="#stress" data-page="stress">Stress test</a>

@@ -1,4 +1,4 @@
-﻿"""Event-extraction evaluation engine and local HTTP entry point."""
+"""Event-extraction evaluation engine and local HTTP entry point."""
 import argparse
 import concurrent.futures
 import hashlib
@@ -470,6 +470,7 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         files = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
                  "/app.js": ("app.js", "text/javascript"), "/favicon.png": ("favicon.png", "image/png"),
+                 "/overview.js": ("overview.js", "text/javascript"),
                  "/guide": ("guide.html", "text/html"), "/grade.js": ("grade.js", "text/javascript")}
         if path in files:
             filename, mime = files[path]

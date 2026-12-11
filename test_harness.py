@@ -123,7 +123,7 @@ class HarnessChecks(unittest.TestCase):
             harness.GRADE_LOCK.release()
 
     def test_asset_routes_404_and_render_host(self):
-        for path in ("/", "/app.js", "/grade.js", "/style.css", "/favicon.png", "/guide", "/health"):
+        for path in ("/", "/app.js", "/grade.js", "/overview.js", "/style.css", "/favicon.png", "/guide", "/health"):
             self.assertEqual(self.request(path)[0], 200)
         code, body = self.request("/missing-page")
         self.assertEqual(code, 404)

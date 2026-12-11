@@ -1,4 +1,4 @@
-﻿"use strict";
+"use strict";
 
 const main = document.querySelector("#main");
 const status = document.querySelector("#status");
@@ -6,7 +6,7 @@ const dialog = document.querySelector("#dialog");
 const form = document.querySelector("#runform");
 const state = {page: "compare", run: null, runs: [], selected: "", outcome: "", tag: "", cases: null, stress: null};
 let busy = false;
-const pages = {compare: "Compare runs", suite: "Test suite", stress: "Stress test", grade: "Grade model"};
+const pages = {overview: "Overview", compare: "Compare runs", suite: "Test suite", stress: "Stress test", grade: "Grade model"};
 
 function notify(message, kind = "success") {
   status.textContent = message;
@@ -240,7 +240,7 @@ function render() {
     if (button.dataset.page === state.page) button.setAttribute("aria-current","page");
     else button.removeAttribute("aria-current");
   });
-  const page = ({compare:comparePage,suite:suitePage,stress:stressPage,grade:gradePage})[state.page];
+  const page = ({overview:overviewPage,compare:comparePage,suite:suitePage,stress:stressPage,grade:gradePage})[state.page];
   if (page) page();
   else main.innerHTML = '<h1>Page unavailable</h1><p class="muted">This workspace view could not be found.</p><a class="button-link" href="#compare">Return to comparison</a>';
 }
@@ -252,7 +252,7 @@ async function refresh(id) {
   state.live = init.live;
   state.grades = init.grades;
   if (id || state.runs.length) await loadRun(id || state.runs[0].id);
-  state.page = location.hash === "#main" ? "compare" : location.hash.slice(1) || "compare";
+  state.page = location.hash === "#main" ? "overview" : location.hash.slice(1) || "overview";
   if (state.page === "suite") state.cases = await api("/api/suite");
   render();
 }
@@ -274,7 +274,7 @@ document.addEventListener("keydown", event => {
     document.querySelector("#menu-toggle").focus();
   }
 });
-document.querySelectorAll('a[href^="#"]').forEach(link => {
+document.querySelectorAll('header a[href^="#"]').forEach(link => {
   link.addEventListener("click", event => {
     if (busy && link.getAttribute("href") !== "#main") {
       event.preventDefault();
@@ -286,7 +286,7 @@ document.querySelectorAll('a[href^="#"]').forEach(link => {
 window.addEventListener("hashchange", () => {
   action(null, "Loading workspace…", async () => {
     if (location.hash === "#main") return;
-    state.page = location.hash.slice(1) || "compare";
+    state.page = location.hash.slice(1) || "overview";
     if (state.page === "suite") state.cases = await api("/api/suite");
     render();
     main.focus();
