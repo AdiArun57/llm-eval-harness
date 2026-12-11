@@ -234,6 +234,7 @@ function stressPage() {
 }
 
 function render() {
+  disposeSpiral();
   stopGradePoll();
   document.title = (pages[state.page] || "Page unavailable") + " · Eval Harness";
   document.querySelectorAll("#workspace-nav [data-page]").forEach(button => {

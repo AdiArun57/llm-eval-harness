@@ -249,3 +249,17 @@ fieldset { border-radius: 3px; padding: 1rem; }
   .tool-card, button, .button-link { transition: none; }
   .tool-card:hover { transform: none; }
 }
+
+.hero-detail { display: grid; grid-template-columns: 1fr 160px; align-items: center; gap: .5rem; }
+.hero-detail .overview-intro { margin: 0; }
+.spiral-stage { width: 160px; height: 144px; }
+.spiral-stage canvas { display: block; width: 100%; height: 100%; pointer-events: none; }
+@media (max-width: 1050px) {
+  .hero-detail { grid-template-columns: 1fr 112px; }
+  .spiral-stage { width: 112px; height: 120px; }
+}
+@media (max-width: 420px) {
+  .hero-detail { grid-template-columns: 1fr 96px; }
+  .spiral-stage { width: 96px; height: 112px; }
+  .hero-detail .overview-intro { font-size: 1rem; }
+}
