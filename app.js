@@ -6,7 +6,8 @@ const dialog = document.querySelector("#dialog");
 const form = document.querySelector("#runform");
 const state = {page: "compare", run: null, runs: [], selected: "", outcome: "", tag: "", cases: null, stress: null};
 let busy = false;
-const pages = {overview: "Overview", compare: "Compare runs", suite: "Test suite", stress: "Stress test", grade: "Grade model"};
+let navigationPending = false;
+const pages = {overview: "Overview", compare: "Compare runs", suite: "Test suite", stress: "Stress test", grade: "Grade model", "how-it-works": "How it works"};
 
 function notify(message, kind = "success") {
   status.textContent = message;
@@ -53,6 +54,10 @@ async function action(button, message, work, success = "") {
     main.removeAttribute("aria-busy");
     if (button) button.disabled = button.dataset.locked === "true";
     document.querySelector("#new").disabled = !state.defaults;
+    if (navigationPending) {
+      navigationPending = false;
+      navigateFromLocation();
+    }
   }
 }
 
@@ -251,7 +256,7 @@ function render() {
     if (button.dataset.page === state.page) button.setAttribute("aria-current","page");
     else button.removeAttribute("aria-current");
   });
-  const page = ({overview:overviewPage,compare:comparePage,suite:suitePage,stress:stressPage,grade:gradePage})[state.page];
+  const page = ({overview:overviewPage,compare:comparePage,suite:suitePage,stress:stressPage,grade:gradePage,"how-it-works":informationPage})[state.page];
   if (page) page();
   else main.innerHTML = '<h1>Page unavailable</h1><p class="muted">This workspace view could not be found.</p><a class="button-link" href="#compare">Return to comparison</a>';
   if (lastAnimatedPage !== state.page && state.page !== "overview") enterSurface(main);
@@ -265,8 +270,10 @@ async function refresh(id) {
   state.live = init.live;
   state.grades = init.grades;
   if (id || state.runs.length) await loadRun(id || state.runs[0].id);
-  state.page = location.hash === "#main" ? "overview" : location.hash.slice(1) || "overview";
+  state.page = pageFromLocation();
+  syncPageTitle();
   if (state.page === "suite") state.cases = await api("/api/suite");
+  if (state.page !== pageFromLocation()) { navigationPending = true; return; }
   render();
 }
 
@@ -296,15 +303,35 @@ document.querySelectorAll('header a[href^="#"]').forEach(link => {
     closeMenu();
   });
 });
-window.addEventListener("hashchange", () => {
+
+function pageFromLocation() {
+  return location.hash === "#main" ? state.page : location.hash.slice(1) || "overview";
+}
+
+function syncPageTitle() {
+  document.title = (pages[pageFromLocation()] || "Page unavailable") + " · Eval Harness";
+}
+
+function navigateFromLocation() {
+  syncPageTitle();
+  if (location.hash === "#main") return;
+  if (busy) {
+    navigationPending = true;
+    return;
+  }
   action(null, "Loading workspace…", async () => {
-    if (location.hash === "#main") return;
-    state.page = location.hash.slice(1) || "overview";
-    if (state.page === "suite") state.cases = await api("/api/suite");
+    const page = pageFromLocation();
+    if (page === "suite") state.cases = await api("/api/suite");
+    if (page !== pageFromLocation()) { navigationPending = true; return; }
+    state.page = page;
+    closeMenu();
     render();
     main.focus();
   });
-});
+}
+
+window.addEventListener("hashchange", navigateFromLocation);
+
 document.querySelector("#dismiss-status").onclick = () => notify("");
 document.querySelector("#year").textContent = new Date().getFullYear();
 function modeFields() {
@@ -342,4 +369,5 @@ form.onsubmit = event => {
   }, "Comparison completed. Select a case to inspect its evidence.");
 };
 
+syncPageTitle();
 action(null,"Loading workspace…",() => refresh());
